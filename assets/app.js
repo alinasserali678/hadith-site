@@ -813,61 +813,7 @@
       this.user = { id: u.id, name: name, email: u.email || '' };
     },
 
-    /* إنشاء حساب بالبريد وكلمة المرور. مع إيقاف تأكيد البريد في المشروع
-       تُفتح الجلسة فورًا، فيدخل المستخدم بلا انتظار أي رسالة. */
-    signUp: async function (email, password, name) {
-      var clean = String(name || '').trim().slice(0, 40);
-      if (DEMO) {
-        demo.me.name = clean || demo.me.name;
-        demoSave();
-        this.user = { id: demo.me.id, name: demo.me.name, email: email || '' };
-        return { demo: true };
-      }
-      var sb = await this.sb();
-      var res = await sb.auth.signUp({
-        email: email,
-        password: password,
-        options: { data: { display_name: clean } }
-      });
-      if (res.error) throw res.error;
-      var session = res.data && res.data.session;
-      if (!session) {
-        var e1 = new Error('no_session');
-        e1.code = 'no_session';
-        throw e1;
-      }
-      await this.useSession(session);
-      return { user: this.user };
-    },
-
-    /* الدخول بالبريد وكلمة المرور. */
-    signInPassword: async function (email, password) {
-      if (DEMO) {
-        this.user = { id: demo.me.id, name: demo.me.name, email: email || '' };
-        return { demo: true };
-      }
-      var sb = await this.sb();
-      var res = await sb.auth.signInWithPassword({ email: email, password: password });
-      if (res.error) throw res.error;
-      if (!res.data || !res.data.session) {
-        var e2 = new Error('no_session');
-        e2.code = 'no_session';
-        throw e2;
-      }
-      await this.useSession(res.data.session);
-      return { user: this.user };
-    },
-
-    /* تعيين كلمة مرور لحساب قائم (لمن أنشأ حسابه قديمًا برابط البريد). */
-    setPassword: async function (password) {
-      if (DEMO) return;
-      var res = await this._sb.auth.updateUser({ password: password });
-      if (res.error) throw res.error;
-    },
-
-    /* بديل ثانوي: رابط دخول بالبريد. خادم البريد المجاني يسمح برسالتين في
-       الساعة فقط، لذلك يبقى خيارًا احتياطيًا لا الطريق الأساسي. */
-    sendMagicLink: async function (email, name) {
+    signIn: async function (email, name) {
       if (DEMO) {
         demo.me.name = name || demo.me.name;
         demoSave();
@@ -1000,9 +946,7 @@
     mushafPage: null,
     restorePage: null,
     logs: null,
-    logsFrom: null,
-    authTab: 'up',
-    authDraft: { name: '', email: '' }
+    logsFrom: null
   };
 
   var logsCache = { rows: null, from: null };
@@ -1507,15 +1451,6 @@
       '<p class="hint">هذا الاسم فقط هو ما يراه الآخرون، مع مجموع نقاطك.</p>' +
       '</div>' +
 
-      '<div class="card"><div class="section-title">كلمة المرور</div>' +
-      '<p class="section-sub">عيّن كلمة مرور لحسابك لتدخل بها من أي جهاز بلا انتظار رابط بريد.</p>' +
-      '<div class="row" style="margin-top:10px">' +
-      '<input class="input grow" id="pwInput" type="password" autocomplete="new-password" dir="ltr" style="text-align:left" placeholder="كلمة مرور جديدة (6 أحرف على الأقل)" aria-label="كلمة مرور جديدة">' +
-      '<button class="btn btn-sm" type="button" data-act="set-password">حفظ</button>' +
-      '</div>' +
-      '<div id="pwMsg"></div>' +
-      '</div>' +
-
       '<div class="card"><button class="btn btn-ghost btn-block" type="button" data-act="sign-out">تسجيل الخروج</button></div>';
   }
 
@@ -1645,31 +1580,15 @@
         '<button class="btn btn-block" style="margin-top:16px" data-act="go" data-href="#/log">سجّل يومك</button>' +
         '</div></div>';
     }
-    var signup = S.authTab !== 'in';
-    var draft = S.authDraft || { name: '', email: '' };
     return '<div class="stack">' +
-      '<div class="card">' +
-      '<div class="chips" style="margin-bottom:14px">' +
-        '<button class="chip" type="button" data-act="auth-tab" data-tab="up" aria-pressed="' + (signup ? 'true' : 'false') + '">حساب جديد</button>' +
-        '<button class="chip" type="button" data-act="auth-tab" data-tab="in" aria-pressed="' + (signup ? 'false' : 'true') + '">لديّ حساب</button>' +
-      '</div>' +
-      '<div class="section-title">' + (signup ? 'إنشاء حساب' : 'تسجيل الدخول') + '</div>' +
-      '<p class="section-sub">' + (signup
-        ? 'اسم وبريد وكلمة مرور — وتدخل فورًا بلا انتظار رسالة.'
-        : 'أدخل بريدك وكلمة المرور للدخول.') + '</p>' +
-      (signup ? '<label class="field"><span class="field-label">الاسم الذي يظهر في المتصدرين</span>' +
-        '<input class="input" id="authName" maxlength="40" autocomplete="name" placeholder="مثال: أحمد المصري" value="' + esc(draft.name) + '"></label>' : '') +
+      '<div class="card"><div class="section-title">تسجيل الدخول</div>' +
+      '<p class="section-sub">أدخل اسمك وبريدك، وسنرسل لك رابطًا للدخول بلا كلمة مرور. أول دخول ينشئ حسابك تلقائيًا.</p>' +
+      '<label class="field"><span class="field-label">الاسم الذي يظهر في المتصدرين</span>' +
+      '<input class="input" id="authName" maxlength="40" autocomplete="name" placeholder="مثال: أحمد المصري"></label>' +
       '<label class="field"><span class="field-label">البريد الإلكتروني</span>' +
-      '<input class="input" id="authEmail" type="email" inputmode="email" autocomplete="email" dir="ltr" style="text-align:left" placeholder="name@example.com" value="' + esc(draft.email) + '"></label>' +
-      '<label class="field"><span class="field-label">كلمة المرور</span>' +
-      '<input class="input" id="authPassword" type="password" autocomplete="' + (signup ? 'new-password' : 'current-password') + '" dir="ltr" style="text-align:left" placeholder="' + (signup ? '6 أحرف على الأقل' : 'كلمة المرور') + '"></label>' +
-      '<button class="btn btn-block" style="margin-top:16px" type="button" data-act="auth-submit" id="authSubmitBtn">' +
-        (signup ? 'إنشاء الحساب' : 'دخول') + '</button>' +
+      '<input class="input" id="authEmail" type="email" inputmode="email" autocomplete="email" dir="ltr" style="text-align:left" placeholder="name@example.com"></label>' +
+      '<button class="btn btn-block" style="margin-top:16px" type="button" data-act="send-link" id="sendLinkBtn">أرسل رابط الدخول</button>' +
       '<div id="authMsg"></div>' +
-      '<div class="center" style="margin-top:16px">' +
-        '<button class="btn btn-quiet btn-sm" type="button" data-act="send-link">بديل: الدخول برابط البريد</button>' +
-      '</div>' +
-      '<p class="tiny muted center" style="margin-top:8px">رابط البريد يتأخر لأن الخادم المجاني يرسل رسالتين في الساعة فقط. الدخول بكلمة المرور أسرع وأضمن.</p>' +
       '</div>' +
       '<p class="tiny muted center">اسمك ونقاطك تظهر للآخرين في لوحة المتصدرين. تفاصيل أيامك تبقى خاصة بك.</p>' +
       '</div>';
@@ -2581,94 +2500,29 @@
     render();
   }
 
-  function authMsg(html) {
-    var box = $('#authMsg');
-    if (box) box.innerHTML = html;
-  }
-
-  function authErrorText(e) {
-    var m = String((e && (e.message || e.error_description)) || '');
-    var code = String((e && e.code) || '');
-    if (code === 'no_session') {
-      return 'لم تُفتح الجلسة. إن كان لك حساب بهذا البريد فاختر «لديّ حساب»، وإن كنت جديدًا فأعد المحاولة بعد قليل.';
-    }
-    if (/invalid login credentials/i.test(m)) return 'البريد أو كلمة المرور غير صحيحة.';
-    if (/email not confirmed/i.test(m)) {
-      return 'هذا الحساب قديم أُنشئ برابط البريد ولم تُضبط له كلمة مرور. ادخل برابط البريد مرة واحدة، ثم عيّن كلمة مرور من صفحتك.';
-    }
-    if (/already registered|already been registered/i.test(m)) return 'هذا البريد مسجّل بالفعل — اختر «لديّ حساب».';
-    if (/different from the old password/i.test(m)) return 'كلمة المرور الجديدة يجب أن تختلف عن الحالية.';
-    if (/weak password|password is too weak/i.test(m)) return 'كلمة المرور ضعيفة — استخدم مزيجًا من حروف وأرقام.';
-    if (/rate limit|too many/i.test(m)) return 'محاولات كثيرة في وقت قصير. انتظر دقيقة ثم أعد المحاولة.';
-    if (/password/i.test(m) && /(least|short|length)/i.test(m)) return 'كلمة المرور قصيرة — استخدم 6 أحرف على الأقل.';
-    if (/signups? (not allowed|disabled)|signup is disabled/i.test(m)) return 'التسجيل مغلق حاليًا في إعدادات المشروع.';
-    return 'تعذّر إتمام العملية. تحقّق من الاتصال وحاول مرة أخرى.';
-  }
-
-  async function doSetPassword(btn) {
-    var input = $('#pwInput');
-    var box = $('#pwMsg');
-    if (!input) return;
-    var pw = input.value || '';
-    if (pw.length < 6) { if (box) box.innerHTML = '<div class="err">كلمة المرور تحتاج 6 أحرف على الأقل.</div>'; return; }
-    btn.disabled = true;
-    if (box) box.innerHTML = '';
-    try {
-      await Store.setPassword(pw);
-      input.value = '';
-      toast('تم حفظ كلمة المرور — يمكنك الدخول بها من أي جهاز');
-    } catch (e) {
-      console.warn(e);
-      if (box) box.innerHTML = '<div class="err">' + authErrorText(e) + '</div>';
-    } finally {
-      btn.disabled = false;
-    }
-  }
-
-  async function doAuthSubmit(btn) {
-    var signup = S.authTab !== 'in';
-    var name = (($('#authName') || {}).value || '').trim();
-    var email = (($('#authEmail') || {}).value || '').trim();
-    var password = ($('#authPassword') || {}).value || '';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { authMsg('<div class="err">اكتب بريدًا إلكترونيًا صحيحًا.</div>'); return; }
-    if (signup && name.length < 2) { authMsg('<div class="err">اكتب اسمًا من حرفين على الأقل.</div>'); return; }
-    if (password.length < 6) { authMsg('<div class="err">كلمة المرور تحتاج 6 أحرف على الأقل.</div>'); return; }
-    btn.disabled = true;
-    authMsg('');
-    try {
-      if (signup) await Store.signUp(email, password, name);
-      else await Store.signInPassword(email, password);
-      S.authDraft = { name: '', email: '' };
-      toast(DEMO ? 'تم الدخول في الوضع التجريبي' : 'تم الدخول باسم ' + Store.user.name);
-      location.hash = '#/log';
-      render();
-    } catch (e) {
-      console.warn(e);
-      authMsg('<div class="err">' + authErrorText(e) + '</div>');
-    } finally {
-      btn.disabled = false;
-    }
-  }
-
   async function doSendLink(btn) {
-    var name = (($('#authName') || {}).value || '').trim();
-    var email = (($('#authEmail') || {}).value || '').trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { authMsg('<div class="err">اكتب بريدك الإلكتروني أولًا.</div>'); return; }
+    var name = ($('#authName') || {}).value || '';
+    var email = ($('#authEmail') || {}).value || '';
+    var box = $('#authMsg');
+    name = name.trim();
+    email = email.trim();
+    if (name.length < 2) { box.innerHTML = '<div class="err">اكتب اسمًا من حرفين على الأقل.</div>'; return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { box.innerHTML = '<div class="err">اكتب بريدًا إلكترونيًا صحيحًا.</div>'; return; }
     btn.disabled = true;
-    authMsg('');
+    box.innerHTML = '';
     try {
-      var res = await Store.sendMagicLink(email, name);
+      var res = await Store.signIn(email, name);
       if (res && res.demo) {
         toast('تم الدخول في الوضع التجريبي');
         location.hash = '#/log';
         render();
       } else {
-        authMsg('<div class="ok-box">أرسلنا رابط الدخول إلى <b dir="ltr">' + esc(email) + '</b>.<br>' +
-          'افتح الرسالة من نفس هذا الجهاز واضغط الرابط. الخادم المجاني يسمح برسالتين في الساعة، فإن تأخرت الرسالة فاستخدم كلمة المرور.</div>');
+        box.innerHTML = '<div class="ok-box">أرسلنا رابط الدخول إلى <b dir="ltr">' + esc(email) + '</b>.<br>' +
+          'افتح الرسالة من نفس هذا الجهاز واضغط الرابط. إن لم تجدها، تفقّد مجلد الرسائل غير المرغوبة.</div>';
       }
     } catch (e) {
       console.warn(e);
-      authMsg('<div class="err">' + authErrorText(e) + '</div>');
+      box.innerHTML = '<div class="err">تعذّر إرسال الرابط. تحقّق من البريد ومن إعدادات الموقع، ثم حاول مرة أخرى.</div>';
     } finally {
       btn.disabled = false;
     }
@@ -2716,18 +2570,6 @@
     if (act === 'rename') { doRename(el); return; }
     if (act === 'sign-out') { doSignOut(); return; }
     if (act === 'send-link') { doSendLink(el); return; }
-    if (act === 'auth-submit') { doAuthSubmit(el); return; }
-    if (act === 'set-password') { doSetPassword(el); return; }
-    if (act === 'auth-tab') {
-      var d = {
-        name: (($('#authName') || {}).value || ''),
-        email: (($('#authEmail') || {}).value || '')
-      };
-      S.authDraft = d;
-      S.authTab = el.getAttribute('data-tab') === 'in' ? 'in' : 'up';
-      render();
-      return;
-    }
     if (act === 'period') {
       S.period = el.getAttribute('data-period');
       $$('#periodChips .chip').forEach(function (c) { c.setAttribute('aria-pressed', c === el ? 'true' : 'false'); });
