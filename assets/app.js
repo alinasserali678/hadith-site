@@ -1344,9 +1344,13 @@
     if (prog) {
       if (searching && !allLoaded()) {
         var pct = Math.round(dataProgress() * 100);
+        var loadingAll = !(slowNet() && !S.searchAll);
         prog.hidden = false;
-        prog.innerHTML = '<div class="sp-line">جارٍ البحث في كل الأحاديث… <b>' + pct + '٪</b></div>' +
-          '<div class="sp-bar"><i style="width:' + pct + '%"></i></div>' +
+        prog.innerHTML = '<div class="sp-line">' +
+          (loadingAll
+            ? 'جارٍ البحث في كل الأحاديث… <b>' + pct + '٪</b>'
+            : 'البحث الآن في الأحاديث المحمّلة فقط (' + pct + '٪ من كل الأحاديث)') + '</div>' +
+          (loadingAll ? '<div class="sp-bar"><i style="width:' + pct + '%"></i></div>' : '') +
           ((slowNet() && !S.searchAll)
             ? '<button class="btn btn-ghost btn-sm" style="margin-top:8px" type="button" data-act="search-all">ابحث في كل الأحاديث (يستهلك بيانات)</button>'
             : '');
