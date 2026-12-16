@@ -813,6 +813,28 @@
       this.user = { id: u.id, name: name, email: u.email || '' };
     },
 
+    /* الدخول الفوري: يُنشأ حساب مجهول على الفور بلا بريد ولا كلمة مرور.
+       الجلسة تبقى محفوظة في هذا المتصفح، فالسجل والنقاط تستمر مع صاحبها. */
+    signInAnon: async function (name) {
+      var clean = String(name || '').trim().slice(0, 40);
+      if (DEMO) {
+        demo.me.name = clean || demo.me.name;
+        demoSave();
+        this.user = { id: demo.me.id, name: demo.me.name, email: '' };
+        return { demo: true };
+      }
+      var sb = await this.sb();
+      var res = await sb.auth.signInAnonymously({ options: { data: { display_name: clean } } });
+      if (res.error) throw res.error;
+      if (!res.data || !res.data.session) {
+        var e0 = new Error('no_session');
+        e0.code = 'no_session';
+        throw e0;
+      }
+      await this.useSession(res.data.session);
+      return { user: this.user };
+    },
+
     signIn: async function (email, name) {
       if (DEMO) {
         demo.me.name = name || demo.me.name;
@@ -946,7 +968,8 @@
     mushafPage: null,
     restorePage: null,
     logs: null,
-    logsFrom: null
+    logsFrom: null,
+    authEmailOpen: false
   };
 
   var logsCache = { rows: null, from: null };
@@ -1580,15 +1603,24 @@
         '<button class="btn btn-block" style="margin-top:16px" data-act="go" data-href="#/log">سجّل يومك</button>' +
         '</div></div>';
     }
+    var emailOpen = !!S.authEmailOpen;
     return '<div class="stack">' +
       '<div class="card"><div class="section-title">تسجيل الدخول</div>' +
-      '<p class="section-sub">أدخل اسمك وبريدك، وسنرسل لك رابطًا للدخول بلا كلمة مرور. أول دخول ينشئ حسابك تلقائيًا.</p>' +
+      '<p class="section-sub">اكتب اسمك واضغط «دخول» — يُنشأ حسابك في الحال، بلا بريد ولا كلمة مرور.</p>' +
       '<label class="field"><span class="field-label">الاسم الذي يظهر في المتصدرين</span>' +
       '<input class="input" id="authName" maxlength="40" autocomplete="name" placeholder="مثال: أحمد المصري"></label>' +
-      '<label class="field"><span class="field-label">البريد الإلكتروني</span>' +
-      '<input class="input" id="authEmail" type="email" inputmode="email" autocomplete="email" dir="ltr" style="text-align:left" placeholder="name@example.com"></label>' +
-      '<button class="btn btn-block" style="margin-top:16px" type="button" data-act="send-link" id="sendLinkBtn">أرسل رابط الدخول</button>' +
+      '<button class="btn btn-block" style="margin-top:16px" type="button" data-act="auth-anon" id="anonBtn">دخول</button>' +
       '<div id="authMsg"></div>' +
+      (emailOpen
+        ? '<div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--line)">' +
+          '<label class="field"><span class="field-label">البريد الإلكتروني</span>' +
+          '<input class="input" id="authEmail" type="email" inputmode="email" autocomplete="email" dir="ltr" style="text-align:left" placeholder="name@example.com"></label>' +
+          '<button class="btn btn-ghost btn-block btn-sm" style="margin-top:10px" type="button" data-act="send-link">أرسل رابط الدخول</button>' +
+          '<p class="tiny muted" style="margin-top:8px">رابط البريد قد يتأخر — الخادم المجاني يرسل رسالتين في الساعة.</p>' +
+          '</div>'
+        : '<div class="center" style="margin-top:16px">' +
+          '<button class="btn btn-quiet btn-sm" type="button" data-act="auth-email-toggle">أو الدخول برابط البريد</button>' +
+          '</div>') +
       '</div>' +
       '<p class="tiny muted center">اسمك ونقاطك تظهر للآخرين في لوحة المتصدرين. تفاصيل أيامك تبقى خاصة بك.</p>' +
       '</div>';
@@ -2500,13 +2532,46 @@
     render();
   }
 
+  function authMsg(html) {
+    var box = $('#authMsg');
+    if (box) box.innerHTML = html;
+  }
+
+  function authErrorText(e) {
+    var m = String((e && (e.message || e.error_description)) || '');
+    var code = String((e && e.code) || '');
+    if (code === 'no_session') return 'لم تُفتح الجلسة. أعد المحاولة بعد لحظة.';
+    if (/anonymous.*(disabled|not allowed)|anonymous_provider_disabled/i.test(m)) {
+      return 'الدخول الفوري مغلق حاليًا في إعدادات المشروع.';
+    }
+    if (/rate limit|too many/i.test(m)) return 'محاولات كثيرة في وقت قصير. انتظر دقيقة ثم أعد المحاولة.';
+    return 'تعذّر إتمام الدخول. تحقّق من الاتصال وحاول مرة أخرى.';
+  }
+
+  async function doAuthAnon(btn) {
+    var name = (($('#authName') || {}).value || '').trim();
+    if (name.length < 2) { authMsg('<div class="err">اكتب اسمًا من حرفين على الأقل.</div>'); return; }
+    btn.disabled = true;
+    authMsg('');
+    try {
+      await Store.signInAnon(name);
+      toast(DEMO ? 'تم الدخول في الوضع التجريبي' : 'أهلًا ' + Store.user.name + ' — حسابك جاهز');
+      location.hash = '#/log';
+      render();
+    } catch (e) {
+      console.warn(e);
+      authMsg('<div class="err">' + authErrorText(e) + '</div>');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   async function doSendLink(btn) {
     var name = ($('#authName') || {}).value || '';
     var email = ($('#authEmail') || {}).value || '';
     var box = $('#authMsg');
-    name = name.trim();
+    name = String(name || '').trim();
     email = email.trim();
-    if (name.length < 2) { box.innerHTML = '<div class="err">اكتب اسمًا من حرفين على الأقل.</div>'; return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { box.innerHTML = '<div class="err">اكتب بريدًا إلكترونيًا صحيحًا.</div>'; return; }
     btn.disabled = true;
     box.innerHTML = '';
@@ -2522,7 +2587,7 @@
       }
     } catch (e) {
       console.warn(e);
-      box.innerHTML = '<div class="err">تعذّر إرسال الرابط. تحقّق من البريد ومن إعدادات الموقع، ثم حاول مرة أخرى.</div>';
+      box.innerHTML = '<div class="err">تعذّر إرسال الرابط الآن. استخدم «دخول» بالاسم بدلًا منه.</div>';
     } finally {
       btn.disabled = false;
     }
@@ -2570,6 +2635,8 @@
     if (act === 'rename') { doRename(el); return; }
     if (act === 'sign-out') { doSignOut(); return; }
     if (act === 'send-link') { doSendLink(el); return; }
+    if (act === 'auth-anon') { doAuthAnon(el); return; }
+    if (act === 'auth-email-toggle') { S.authEmailOpen = !S.authEmailOpen; render(); return; }
     if (act === 'period') {
       S.period = el.getAttribute('data-period');
       $$('#periodChips .chip').forEach(function (c) { c.setAttribute('aria-pressed', c === el ? 'true' : 'false'); });
