@@ -572,7 +572,9 @@
     DATA.pending[key] = new Promise(function (resolve) {
       if (window.PREVIEW_BOOKS) { absorb(key); resolve(); return; }
       var s = document.createElement('script');
-      s.src = 'data/' + key + '.js';
+      // رقم إصدار البيانات يمنع المتصفح من استخدام نسخة قديمة من الأجزاء بعد التحديث.
+      var dv = window.HADITH_DATA_VERSION;
+      s.src = 'data/' + key + '.js' + (dv ? '?v=' + encodeURIComponent(dv) : '');
       s.async = true;
       s.onload = function () { absorb(key); resolve(); };
       s.onerror = function () { DATA.loaded[key] = true; DATA.loadedShards += 1; resolve(); }; // لا نُعطّل الموقع إن فشل ملف واحد
@@ -1216,12 +1218,17 @@
 
   function hadithCard(it) {
     var key = it.c + ':' + it.num;
+    // بعض الأحاديث موجودة في المصدر برقمها دون نص؛ نُبقيها ونوضّح ذلك بدل بطاقة فارغة.
+    var body = it.text
+      ? '<p class="hadith-text">' + esc(it.text) + '</p>'
+      : '<p class="hadith-text hadith-missing">لم يُرفَق نصُّ هذا الحديث في نسخة المصدر المفتوحة. ' +
+        'الحديث محفوظ برقمه داخل المجموعة، ويمكن مراجعته في أصله.</p>';
     return '<article class="card hadith-card" data-hadith-key="' + esc(key) + '">' +
       '<div class="hadith-head">' +
       '<span class="badge">' + esc(colName(it.c)) + '</span>' +
       '<span class="hadith-num">الحديث ' + n(it.num) + '</span>' +
       '</div>' +
-      '<p class="hadith-text">' + esc(it.text) + '</p>' +
+      body +
       '<div class="hadith-foot"><span class="hadith-state tiny muted">يُحتسب تلقائيًا عند قراءته</span></div>' +
       '</article>';
   }
