@@ -2597,6 +2597,8 @@
       return 'هذا الحساب قديم أُنشئ برابط البريد ولم تُضبط له كلمة مرور. ادخل برابط البريد مرة واحدة، ثم عيّن كلمة مرور من صفحتك.';
     }
     if (/already registered|already been registered/i.test(m)) return 'هذا البريد مسجّل بالفعل — اختر «لديّ حساب».';
+    if (/different from the old password/i.test(m)) return 'كلمة المرور الجديدة يجب أن تختلف عن الحالية.';
+    if (/weak password|password is too weak/i.test(m)) return 'كلمة المرور ضعيفة — استخدم مزيجًا من حروف وأرقام.';
     if (/rate limit|too many/i.test(m)) return 'محاولات كثيرة في وقت قصير. انتظر دقيقة ثم أعد المحاولة.';
     if (/password/i.test(m) && /(least|short|length)/i.test(m)) return 'كلمة المرور قصيرة — استخدم 6 أحرف على الأقل.';
     if (/signups? (not allowed|disabled)|signup is disabled/i.test(m)) return 'التسجيل مغلق حاليًا في إعدادات المشروع.';
