@@ -2615,8 +2615,11 @@
     if (t && t.id === 'citySel') doPlaceCity(t.value);
   }
 
+  var lastRender = { name: null, arg: '', arg2: '' };
+
   function render() {
     var name = currentRoute();
+    var sameSpot = lastRender.name === name && lastRender.arg === S.routeArg && lastRender.arg2 === S.routeArg2;
     applyConfig();
     var needAuth = name === 'log' || name === 'me';
     var view = $('#view');
@@ -2634,7 +2637,8 @@
     if (name !== 'surah') savePos({ tab: name });
     renderTabs();
     if (MOUNTS[name]) MOUNTS[name]();
-    window.scrollTo(0, 0);
+    if (!sameSpot) window.scrollTo(0, 0);
+    lastRender = { name: name, arg: S.routeArg, arg2: S.routeArg2 };
   }
 
   function setupPreviewData() {
@@ -2668,11 +2672,16 @@
     // استعادة آخر موضع: التبويب، السورة، والصفحة — عند أي عودة إلى الموقع.
     var saved = posState();
     if (!location.hash) {
+      var start = null;
       if (saved.tab === 'surah' && saved.surah) {
         S.restorePage = saved.page || null;
-        location.hash = '#/surah/' + saved.surah;
+        start = '#/surah/' + saved.surah;
       } else if (saved.tab && ROUTES[saved.tab]) {
-        location.hash = '#/' + saved.tab;
+        start = '#/' + saved.tab;
+      }
+      // replaceState لا يطلق حدث hashchange، فلا تُرسم الصفحة مرتين وتفقد موضعها.
+      if (start) {
+        try { history.replaceState(null, '', start); } catch (e) { location.hash = start; }
       }
     }
 
