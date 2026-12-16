@@ -762,7 +762,11 @@
     sb: function () {
       var self = this;
       if (self._sb) return Promise.resolve(self._sb);
-      return import(SUPABASE_JS).then(function (mod) {
+      // مكتبة Supabase محفوظة داخل الموقع (assets/supabase-js.min.js) فلا انتظار لشبكة خارجية.
+      // لو لم تُحمّل لسبب ما، نرجع للنسخة من الشبكة كاحتياط.
+      var local = window.supabase;
+      var ready = (local && local.createClient) ? Promise.resolve(local) : import(SUPABASE_JS);
+      return ready.then(function (mod) {
         self._sb = mod.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, {
           auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' }
         });
