@@ -858,6 +858,13 @@
       return { user: this.user };
     },
 
+    /* تعيين كلمة مرور لحساب قائم (لمن أنشأ حسابه قديمًا برابط البريد). */
+    setPassword: async function (password) {
+      if (DEMO) return;
+      var res = await this._sb.auth.updateUser({ password: password });
+      if (res.error) throw res.error;
+    },
+
     /* بديل ثانوي: رابط دخول بالبريد. خادم البريد المجاني يسمح برسالتين في
        الساعة فقط، لذلك يبقى خيارًا احتياطيًا لا الطريق الأساسي. */
     sendMagicLink: async function (email, name) {
@@ -1498,6 +1505,15 @@
       '<button class="btn btn-sm" type="button" data-act="rename">حفظ</button>' +
       '</div>' +
       '<p class="hint">هذا الاسم فقط هو ما يراه الآخرون، مع مجموع نقاطك.</p>' +
+      '</div>' +
+
+      '<div class="card"><div class="section-title">كلمة المرور</div>' +
+      '<p class="section-sub">عيّن كلمة مرور لحسابك لتدخل بها من أي جهاز بلا انتظار رابط بريد.</p>' +
+      '<div class="row" style="margin-top:10px">' +
+      '<input class="input grow" id="pwInput" type="password" autocomplete="new-password" dir="ltr" style="text-align:left" placeholder="كلمة مرور جديدة (6 أحرف على الأقل)" aria-label="كلمة مرور جديدة">' +
+      '<button class="btn btn-sm" type="button" data-act="set-password">حفظ</button>' +
+      '</div>' +
+      '<div id="pwMsg"></div>' +
       '</div>' +
 
       '<div class="card"><button class="btn btn-ghost btn-block" type="button" data-act="sign-out">تسجيل الخروج</button></div>';
@@ -2587,6 +2603,26 @@
     return 'تعذّر إتمام العملية. تحقّق من الاتصال وحاول مرة أخرى.';
   }
 
+  async function doSetPassword(btn) {
+    var input = $('#pwInput');
+    var box = $('#pwMsg');
+    if (!input) return;
+    var pw = input.value || '';
+    if (pw.length < 6) { if (box) box.innerHTML = '<div class="err">كلمة المرور تحتاج 6 أحرف على الأقل.</div>'; return; }
+    btn.disabled = true;
+    if (box) box.innerHTML = '';
+    try {
+      await Store.setPassword(pw);
+      input.value = '';
+      toast('تم حفظ كلمة المرور — يمكنك الدخول بها من أي جهاز');
+    } catch (e) {
+      console.warn(e);
+      if (box) box.innerHTML = '<div class="err">' + authErrorText(e) + '</div>';
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   async function doAuthSubmit(btn) {
     var signup = S.authTab !== 'in';
     var name = (($('#authName') || {}).value || '').trim();
@@ -2679,6 +2715,7 @@
     if (act === 'sign-out') { doSignOut(); return; }
     if (act === 'send-link') { doSendLink(el); return; }
     if (act === 'auth-submit') { doAuthSubmit(el); return; }
+    if (act === 'set-password') { doSetPassword(el); return; }
     if (act === 'auth-tab') {
       var d = {
         name: (($('#authName') || {}).value || ''),
