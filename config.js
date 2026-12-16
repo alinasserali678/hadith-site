@@ -10,7 +10,7 @@ window.SITE_CONFIG = {
   siteName: 'مِحراب الحديث',
 
   /* 2) سطر تعريفي صغير يظهر تحت الاسم. اتركه فارغًا '' لإخفائه. */
-  siteTagline: 'قراءة يومية ومسابقة أسبوعية',
+  siteTagline: 'قراءة يومية وورد',
 
   /* 3) رابط مشروع قاعدة البيانات (Supabase).
         تجده في لوحة Supabase: Project Settings ← API ← Project URL

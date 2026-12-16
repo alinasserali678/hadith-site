@@ -167,6 +167,11 @@ scored as (
   from public.daily_logs l
 ),
 periods as (
+  select 'day'::text as period, s.*
+  from scored s, today t
+  where s.log_date = t.d
+
+  union all
   select 'week'::text as period, s.*
   from scored s, today t
   where s.log_date >= public.week_start(t.d) and s.log_date <= t.d
@@ -208,6 +213,40 @@ select
 from totals t
 join public.profiles pr on pr.id = t.user_id
 where t.points > 0;
+
+-- -----------------------------------------------------------------------------
+-- 4ب) تقدّم الختمات: صفحات الختمة الحالية وعدّادات الأيام
+-- -----------------------------------------------------------------------------
+create table if not exists public.reading_progress (
+  user_id     uuid primary key references public.profiles (id) on delete cascade,
+  pages       int[] not null default '{}',
+  khatmas     int   not null default 0 check (khatmas between 0 and 100000),
+  wird_days   int   not null default 0 check (wird_days between 0 and 100000),
+  adhkar_days int   not null default 0 check (adhkar_days between 0 and 100000),
+  last_wird   date,
+  last_adhkar date,
+  updated_at  timestamptz not null default now()
+);
+
+alter table public.reading_progress enable row level security;
+
+drop policy if exists progress_read_own on public.reading_progress;
+create policy progress_read_own on public.reading_progress
+  for select to authenticated
+  using (auth.uid() = user_id);
+
+drop policy if exists progress_insert_own on public.reading_progress;
+create policy progress_insert_own on public.reading_progress
+  for insert to authenticated
+  with check (auth.uid() = user_id);
+
+drop policy if exists progress_update_own on public.reading_progress;
+create policy progress_update_own on public.reading_progress
+  for update to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
+
+grant select, insert, update on public.reading_progress to authenticated;
 
 -- -----------------------------------------------------------------------------
 -- 5) الصلاحيات

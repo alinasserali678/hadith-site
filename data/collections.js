@@ -15,7 +15,7 @@ window.HADITH_COLLECTIONS=[
   "author": "الإمام مسلم بن الحجاج",
   "order": 2,
   "count": 7360,
-  "shards": 15,
+  "shards": 16,
   "first": 3,
   "last": 7563
  },
@@ -30,6 +30,16 @@ window.HADITH_COLLECTIONS=[
   "last": 42
  },
  {
+  "id": "abudawud",
+  "name": "سنن أبي داود",
+  "author": "الإمام أبو داود السجستاني",
+  "order": 3,
+  "count": 5272,
+  "shards": 12,
+  "first": 1,
+  "last": 5274
+ },
+ {
   "id": "qudsi",
   "name": "الأربعون القدسية",
   "author": "أحاديث قدسية مروية",
@@ -38,5 +48,45 @@ window.HADITH_COLLECTIONS=[
   "shards": 1,
   "first": 1,
   "last": 40
+ },
+ {
+  "id": "tirmidhi",
+  "name": "سنن الترمذي",
+  "author": "الإمام محمد بن عيسى الترمذي",
+  "order": 4,
+  "count": 3924,
+  "shards": 9,
+  "first": 1,
+  "last": 3956
+ },
+ {
+  "id": "nasai",
+  "name": "سنن النسائي",
+  "author": "الإمام أحمد بن شعيب النسائي",
+  "order": 5,
+  "count": 5679,
+  "shards": 13,
+  "first": 1,
+  "last": 5758
+ },
+ {
+  "id": "ibnmajah",
+  "name": "سنن ابن ماجه",
+  "author": "الإمام محمد بن يزيد ابن ماجه",
+  "order": 6,
+  "count": 4338,
+  "shards": 10,
+  "first": 1,
+  "last": 4341
+ },
+ {
+  "id": "malik",
+  "name": "موطأ مالك",
+  "author": "الإمام مالك بن أنس",
+  "order": 7,
+  "count": 1829,
+  "shards": 5,
+  "first": 1,
+  "last": 1858
  }
 ];
