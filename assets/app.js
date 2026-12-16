@@ -2750,16 +2750,19 @@
     // استعادة آخر موضع: التبويب، السورة، والصفحة — عند أي عودة إلى الموقع.
     var saved = posState();
     if (!location.hash) {
-      var start = null;
+      // ملاحظة مهمة: لا تُسمِّ هذا المتغير «start» — يوجد دالة start() في نفس النطاق،
+      // وكان الاسم المكرر يجعل الدالة null على أول زيارة بلا # في الرابط،
+      // فلا تُحمَّل الأحاديث ويظهر الموقع فارغًا.
+      var startHash = null;
       if (saved.tab === 'surah' && saved.surah) {
         S.restorePage = saved.page || null;
-        start = '#/surah/' + saved.surah;
+        startHash = '#/surah/' + saved.surah;
       } else if (saved.tab && ROUTES[saved.tab]) {
-        start = '#/' + saved.tab;
+        startHash = '#/' + saved.tab;
       }
       // replaceState لا يطلق حدث hashchange، فلا تُرسم الصفحة مرتين وتفقد موضعها.
-      if (start) {
-        try { history.replaceState(null, '', start); } catch (e) { location.hash = start; }
+      if (startHash) {
+        try { history.replaceState(null, '', startHash); } catch (e) { location.hash = startHash; }
       }
     }
 
