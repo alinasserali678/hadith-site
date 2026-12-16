@@ -583,12 +583,50 @@
     return DATA.pending[key];
   }
 
-  function loadCollection(cid) {
+  // كل الأجزاء بترتيب ثابت: المجموعات بترتيبها ثم أجزاء كل مجموعة.
+  function shardQueue() {
+    var q = [];
+    collections().slice().sort(function (a, b) { return (a.order || 99) - (b.order || 99); })
+      .forEach(function (c) {
+        for (var i = 0; i < (c.shards || 0); i++) q.push([c.id, i]);
+      });
+    return q;
+  }
+
+  // نُحمّل جزءًا واحدًا فقط من المجموعة المطلوبة (لا كل أجزائها).
+  function loadNextShardOf(cid) {
     var col = collections().filter(function (x) { return x.id === cid; })[0];
     if (!col) return Promise.resolve();
-    var jobs = [];
-    for (var i = 0; i < col.shards; i++) jobs.push(loadShard(cid, i));
-    return Promise.all(jobs);
+    for (var i = 0; i < col.shards; i++) {
+      if (!DATA.loaded[cid + '-' + i]) return loadShard(cid, i);
+    }
+    return Promise.resolve();
+  }
+
+  // نُحمّل العدد المطلوب من الأجزاء التالية في الترتيب العام (جزء واحد افتراضيًا).
+  function loadNextShardAny(count) {
+    var q = shardQueue(), n = Math.max(1, count || 1), picked = [];
+    for (var i = 0; i < q.length && picked.length < n; i++) {
+      var key = q[i][0] + '-' + q[i][1];
+      if (DATA.loaded[key] || DATA.pending[key]) continue;
+      picked.push(q[i]);
+    }
+    return picked.reduce(function (chain, item) {
+      return chain.then(function () { return loadShard(item[0], item[1]); });
+    }, Promise.resolve());
+  }
+
+  // هل بقيت أجزاء لم تُحمَّل بعد؟
+  function hasMoreShards() {
+    return shardQueue().some(function (x) { return !DATA.loaded[x[0] + '-' + x[1]]; });
+  }
+
+  // الشبكة بطيئة أو المستخدم طالب ترشيد البيانات: لا نُحمّل شيئًا في الخلفية.
+  function slowNet() {
+    var c = navigator.connection;
+    if (!c) return false;
+    if (c.saveData) return true;
+    return c.effectiveType === 'slow-2g' || c.effectiveType === '2g' || c.effectiveType === '3g';
   }
 
   var allPromise = null;
@@ -975,7 +1013,8 @@
     restorePage: null,
     logs: null,
     logsFrom: null,
-    authEmailOpen: false
+    authEmailOpen: false,
+    searchAll: false
   };
 
   var logsCache = { rows: null, from: null };
@@ -1250,6 +1289,7 @@
       '<input class="input input-search" id="q" type="search" autocomplete="off" ' +
       'placeholder="ابحث في نص الأحاديث…" aria-label="بحث في الأحاديث" value="' + esc(S.q) + '">' +
       '</div>' +
+      '<div id="searchProg" class="search-prog" hidden></div>' +
       '<div class="chips" id="chips">' + chipsHtml + '</div>' +
       '<div id="browseStatus" class="tiny muted"></div>' +
       '<div id="browseList"></div>' +
@@ -1273,7 +1313,9 @@
     var q = S.q.trim();
     var searching = q.length >= 2;
 
-    if (searching && !allLoaded() && !browseBusy) {
+    // البحث في كل الأحاديث يُحمَّل عند الطلب فقط: تلقائيًا على شبكة جيدة،
+    // وبزر صريح على شبكة بطيئة أو مع ترشيد البيانات.
+    if (searching && !allLoaded() && !browseBusy && (!slowNet() || S.searchAll)) {
       browseBusy = true;
       loadAll().then(function () { browseBusy = false; paintBrowse(); });
     }
@@ -1287,13 +1329,31 @@
     if (searching) {
       status.innerHTML = 'عدد النتائج: <b>' + n(items.length) + '</b>' +
         (res.fuzzy ? ' &nbsp;•&nbsp; بحث تقريبي (أقرب الصيغ لكلمة البحث)' : '') +
-        (allLoaded() ? '' : ' &nbsp;•&nbsp; جارٍ البحث في بقية الأحاديث… ' + Math.round(dataProgress() * 100) + '٪');
+        (allLoaded() ? '' : (slowNet() && !S.searchAll
+          ? ' &nbsp;•&nbsp; البحث في الأحاديث المحمّلة فقط'
+          : ' &nbsp;•&nbsp; جارٍ البحث في بقية الأحاديث… ' + Math.round(dataProgress() * 100) + '٪'));
     } else if (S.collection === 'all') {
       status.innerHTML = 'إجمالي الأحاديث المتاحة: <b>' + n(collections().reduce(function (a, c) { return a + c.count; }, 0)) + '</b>' +
-        (allLoaded() ? '' : ' &nbsp;•&nbsp; جارٍ التحميل… ' + Math.round(dataProgress() * 100) + '٪');
+        (allLoaded() ? '' : (browseBusy ? ' &nbsp;•&nbsp; جارٍ التحميل…' : ' &nbsp;•&nbsp; تُحمَّل بقية الأحاديث عند التمرير'));
     } else {
       var col = collections().filter(function (c) { return c.id === S.collection; })[0];
       status.innerHTML = col ? (esc(col.author) + ' &nbsp;•&nbsp; ' + n(col.count) + ' حديثًا') : '';
+    }
+
+    var prog = $('#searchProg');
+    if (prog) {
+      if (searching && !allLoaded()) {
+        var pct = Math.round(dataProgress() * 100);
+        prog.hidden = false;
+        prog.innerHTML = '<div class="sp-line">جارٍ البحث في كل الأحاديث… <b>' + pct + '٪</b></div>' +
+          '<div class="sp-bar"><i style="width:' + pct + '%"></i></div>' +
+          ((slowNet() && !S.searchAll)
+            ? '<button class="btn btn-ghost btn-sm" style="margin-top:8px" type="button" data-act="search-all">ابحث في كل الأحاديث (يستهلك بيانات)</button>'
+            : '');
+      } else {
+        prog.hidden = true;
+        prog.innerHTML = '';
+      }
     }
 
     if (!slice.length) {
@@ -1322,6 +1382,7 @@
       input.addEventListener('input', function () {
         S.q = input.value;
         S.shown = PAGE_SIZE;
+        S.searchAll = false;
         paintBrowse();
       });
     }
@@ -2621,19 +2682,18 @@
       S.collection = el.getAttribute('data-id');
       S.shown = PAGE_SIZE;
       $$('#chips .chip').forEach(function (c) { c.setAttribute('aria-pressed', c === el ? 'true' : 'false'); });
-      if (S.collection !== 'all' && !allLoaded()) loadCollection(S.collection).then(paintBrowse);
+      if (S.collection !== 'all') loadNextShardOf(S.collection).then(paintBrowse);
       paintBrowse();
       return;
     }
     if (act === 'load-more') {
       S.shown += PAGE_SIZE;
-      if (!allLoaded()) {
-        var job = S.collection === 'all' ? loadAll() : loadCollection(S.collection);
-        job.then(function () { if (S.route === 'browse') paintBrowse(); });
-      }
+      var job = S.collection === 'all' ? loadNextShardAny(1) : loadNextShardOf(S.collection);
+      job.then(function () { if (S.route === 'browse') paintBrowse(); });
       paintBrowse();
       return;
     }
+    if (act === 'search-all') { S.searchAll = true; paintBrowse(); return; }
     if (act === 'adh-set') { ADH.set = el.getAttribute('data-set'); paintAdhkar(); return; }
     if (act === 'dhikr-tap') { tapDhikr(el); return; }
     if (act === 'dhikr-src') {
@@ -2727,17 +2787,10 @@
     });
   }
 
-  function warmData() {
-    // نُحمّل أول جزء من كل مجموعة فقط، ليبدأ الموقع سريعًا.
-    return Promise.all(collections().map(function (c) { return loadShard(c.id, 0); }));
-  }
-
-  // بعد أن تظهر الصفحة، نُكمل تحميل بقية الأحاديث في الخلفية ليكون البحث كاملًا وفوريًا.
-  // نتوقف إذا كان المتصفح يطلب ترشيد البيانات.
-  function prefetchRest() {
-    var conn = navigator.connection;
-    if (conn && conn.saveData) return;
-    loadAll().then(function () { if (S.route === 'browse') paintBrowse(); });
+  // أول شاشة فقط: جزء واحد يكفي لعرض PAGE_SIZE حديثًا. لا تحميل مسبق للبقية.
+  function warmFirstScreen() {
+    if (S.collection === 'all') return loadNextShardAny(1);
+    return loadNextShardOf(S.collection);
   }
 
   function boot() {
@@ -2779,9 +2832,11 @@
       prayerWatch();
       setInterval(prayerWatch, 30000);
       khLoad();
-      warmData().then(function () {
+      // نرسم بعد وصول أول جزء دائمًا، حتى لا تبقى الشاشة فارغة أبدًا.
+      warmFirstScreen().then(function () {
         if (S.route === 'browse') paintBrowse();
-        setTimeout(prefetchRest, 2500);
+      }).catch(function () {
+        if (S.route === 'browse') paintBrowse();
       });
     }
 

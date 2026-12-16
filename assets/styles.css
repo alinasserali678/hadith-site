@@ -915,3 +915,9 @@ html { color-scheme: light; }
 .bm-sub { font-size: 0.74rem; color: var(--muted); }
 
 .mushaf-page.flash { background: var(--gold-soft); border-radius: 12px; box-shadow: 0 0 0 6px var(--gold-soft); transition: background 0.4s ease, box-shadow 0.4s ease; }
+
+/* شريط تقدّم البحث عند تحميل بقية الأحاديث عند الطلب */
+.search-prog { margin-top: 10px; }
+.search-prog .sp-line { font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+.search-prog .sp-bar { height: 6px; border-radius: 99px; background: var(--bg-soft); overflow: hidden; }
+.search-prog .sp-bar > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width 0.2s ease; }
